@@ -5,7 +5,10 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+from ..config import settings
 from ..models import (
+    BrowserCheckoutResult,
+    CouponInfo,
     CouponStatus,
     ParsedMessage,
     ValidationResponse,
@@ -85,6 +88,58 @@ async def validate(parsed: ParsedMessage) -> ValidationResponse:
     response.valid, response.status, response.message = _determine_status(
         parsed, response
     )
+
+    # 6. Se status é UNKNOWN e browser está habilitado, validar via browser
+    if response.status == CouponStatus.UNKNOWN and settings.browser_enabled and coupon_code:
+        logger.info("Status UNKNOWN — tentando validação via browser para cupom %s", coupon_code)
+        try:
+            from .browser import validate_coupon_via_browser
+
+            product_url = (
+                response.product.permalink
+                if response.product and response.product.permalink
+                else parsed.product_url
+            )
+            browser_result = await validate_coupon_via_browser(
+                product_url=product_url,
+                coupon_code=coupon_code,
+                expected_price=parsed.final_price,
+            )
+
+            # Gravar resultado do browser no response
+            response.browser_checkout = BrowserCheckoutResult(
+                tested=True,
+                coupon_accepted=browser_result.success if browser_result.success else False,
+                checkout_price=browser_result.discounted_price,
+                error_message=browser_result.error_text,
+            )
+
+            if browser_result.status != CouponStatus.ERROR:
+                # Resultado definitivo do browser: atualizar response
+                response.valid = browser_result.success if browser_result.success else False
+                response.status = browser_result.status
+                response.message = browser_result.message
+                response.validation_method = "browser_checkout"
+
+                if response.coupon_info is None:
+                    response.coupon_info = CouponInfo(code=coupon_code)
+                if browser_result.discounted_price is not None:
+                    response.coupon_info.description = (
+                        f"Preço com cupom no checkout: R$ {browser_result.discounted_price:.2f}"
+                    )
+            else:
+                # Erro de infra no browser: manter UNKNOWN e anexar msg
+                response.message += f" [Browser: {browser_result.message}]"
+                response.validation_method = "public_api+browser_error"
+
+        except ImportError:
+            logger.warning(
+                "Browser habilitado mas playwright não instalado. "
+                "Instale com: pip install playwright && playwright install chromium"
+            )
+        except Exception as exc:
+            logger.error("Erro na validação via browser: %s", exc, exc_info=True)
+            response.message += f" [Browser error: {exc}]"
 
     return response
 

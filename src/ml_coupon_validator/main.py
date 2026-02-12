@@ -29,9 +29,33 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="ML Coupon Validator",
-    description="Validador de cupons do Mercado Livre via API pública",
-    version="1.0.0",
+    description="Validador de cupons do Mercado Livre via API pública + browser",
+    version="2.0.0",
 )
+
+
+@app.on_event("startup")
+async def startup_event() -> None:
+    """Inicializa o browser se habilitado."""
+    if settings.browser_enabled:
+        try:
+            from .validators.browser import get_browser_validator
+            await get_browser_validator()
+            logger.info("Browser validator inicializado no startup")
+        except ImportError:
+            logger.warning("ML_BROWSER_ENABLED=true mas playwright não está instalado")
+        except Exception as exc:
+            logger.error("Falha ao inicializar browser validator: %s", exc)
+
+
+@app.on_event("shutdown")
+async def shutdown_event() -> None:
+    """Encerra o browser."""
+    try:
+        from .validators.browser import shutdown_browser_validator
+        await shutdown_browser_validator()
+    except ImportError:
+        pass
 
 # Cache simples em memória: chave (url+cupom) → (timestamp, response)
 _cache: OrderedDict[str, tuple[float, ValidationResponse]] = OrderedDict()
@@ -115,7 +139,19 @@ async def validate_coupon(req: ValidationRequest) -> ValidationResponse:
 @app.get("/health", response_model=HealthResponse)
 async def health() -> HealthResponse:
     """Health check do serviço."""
-    return HealthResponse(status="ok", api_configured=True)
+    browser_ready = False
+    if settings.browser_enabled:
+        try:
+            from .validators.browser import _instance
+            browser_ready = _instance is not None and _instance._initialized
+        except ImportError:
+            pass
+    return HealthResponse(
+        status="ok",
+        api_configured=True,
+        browser_enabled=settings.browser_enabled,
+        browser_ready=browser_ready,
+    )
 
 
 def cli() -> None:

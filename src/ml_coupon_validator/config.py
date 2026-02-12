@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     # Cache de validações (segundos) — evita re-validar o mesmo cupom+item
     cache_ttl: int = 300  # 5 minutos
 
+    # Browser automation (Playwright) — desabilitado por padrão
+    browser_enabled: bool = False
+    browser_headless: bool = True
+    browser_auth_state_path: str = "auth.json"
+    browser_timeout: float = 30.0
+
     # Logging
     log_level: str = "INFO"
 

@@ -8,10 +8,17 @@ services:
       - ML_API_PORT=8000
       - ML_LOG_LEVEL=${ML_LOG_LEVEL:-INFO}
       - ML_CACHE_TTL=${ML_CACHE_TTL:-300}
+      # Browser automation (Playwright)
+      - ML_BROWSER_ENABLED=${ML_BROWSER_ENABLED:-false}
+      - ML_BROWSER_HEADLESS=${ML_BROWSER_HEADLESS:-true}
+      - ML_BROWSER_AUTH_STATE_PATH=/app/auth/auth.json
+    volumes:
+      - ./auth:/app/auth  # Persistir sessao entre restarts
+    shm_size: "2gb"  # Chromium precisa de shared memory
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/health').raise_for_status()"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 10s
+      start_period: 15s

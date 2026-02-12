@@ -75,6 +75,13 @@ class ValidationRequest(BaseModel):
     final_price: float | None = None
 
 
+class BrowserCheckoutResult(BaseModel):
+    tested: bool = False
+    coupon_accepted: bool | None = None
+    checkout_price: float | None = None
+    error_message: str | None = None
+
+
 class ValidationResponse(BaseModel):
     valid: bool | None = None
     status: CouponStatus = CouponStatus.UNKNOWN
@@ -82,6 +89,7 @@ class ValidationResponse(BaseModel):
     product: ProductInfo | None = None
     price_check: PriceVerification | None = None
     coupon_info: CouponInfo | None = None
+    browser_checkout: BrowserCheckoutResult | None = None
     validation_method: str = "public_api"
     validated_at: datetime = Field(default_factory=datetime.utcnow)
     message: str = ""
@@ -91,3 +99,5 @@ class ValidationResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str = "ok"
     api_configured: bool = True
+    browser_enabled: bool = False
+    browser_ready: bool = False
